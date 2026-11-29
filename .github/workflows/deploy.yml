@@ -31,7 +31,7 @@ jobs:
       - name: Préparer les fichiers publics de LOWFO
         run: |
           mkdir dist
-          cp index.html styles.css app.js recipes.json food_catalog.json manifest.webmanifest sw.js icon.svg dist/
+          cp index.html styles.css app.js recipes.json food_catalog.json manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png apple-touch-icon.png dist/
           touch dist/.nojekyll
 
       - name: Charger le site
