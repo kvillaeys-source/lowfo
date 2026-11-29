@@ -115,6 +115,16 @@ h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.45r
 .summary-value { font-family: Georgia, "Times New Roman", serif; font-size: 2rem; line-height: 1.15; }
 .summary-date { font-size: 1.05rem; }
 .action-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1rem 0 2.5rem; }
+.install-guide { margin: -1.4rem 0 2rem; padding: 1rem 1.1rem; border: 1px solid #d7dfd0; border-radius: 1rem; background: #edf0e9; }
+.install-guide strong { display: block; margin-bottom: 0.25rem; }
+.install-guide p { margin: 0.25rem 0; color: #586151; font-size: 0.9rem; }
+.install-guide details { margin-top: 0.55rem; }
+.install-guide summary { color: var(--terracotta-dark); cursor: pointer; font-weight: 700; }
+.install-guide-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 0.6rem; }
+.install-guide-steps h3 { margin: 0; font-size: 0.95rem; }
+.install-guide-steps ol { margin: 0.35rem 0 0; padding-left: 1.2rem; color: var(--muted); font-size: 0.86rem; }
+.install-guide-steps li + li { margin-top: 0.3rem; }
+.install-guide a { color: var(--terracotta-dark); text-underline-offset: 0.15em; }
 .button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; padding: 0.65rem 1rem; border: 1px solid transparent; border-radius: 0.75rem; cursor: pointer; font-weight: 750; text-align: center; text-decoration: none; transition: background-color 120ms ease, transform 120ms ease; }
 .button:hover { transform: translateY(-1px); }
 .button:disabled { cursor: wait; opacity: 0.6; transform: none; }
@@ -300,6 +310,7 @@ textarea.text-input { min-height: 90px; resize: vertical; }
   .summary-value { font-size: 1.75rem; }
   .summary-date { font-size: 0.92rem; }
   .soft-note { grid-template-columns: auto 1fr; }
+  .install-guide-steps { grid-template-columns: 1fr; gap: 0.7rem; }
   .note-action { grid-column: 2; justify-self: start; }
   .entry-card { grid-template-columns: 2.6rem 1fr; gap: 0.6rem; padding: 0.8rem; }
   .entry-symbol { width: 2.35rem; height: 2.35rem; }
