@@ -1,4 +1,4 @@
-const CACHE_NAME = "lowfo-shell-v11";
+const CACHE_NAME = "lowfo-shell-v12";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -7,7 +7,10 @@ const APP_FILES = [
   "./recipes.json",
   "./food_catalog.json",
   "./manifest.webmanifest",
-  "./icon.svg"
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./apple-touch-icon.png"
 ];
 
 self.addEventListener("install", event => {
