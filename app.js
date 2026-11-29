@@ -1,9 +1,11 @@
 const DB_NAME = "lowfo-local";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_NAME = "journalEntries";
 const SHOPPING_STORE = "shoppingItems";
 const MENU_STORE = "weeklyMenus";
 const PROFILE_STORE = "nutritionProfile";
+const PREFERENCE_STORE = "foodPreferences";
+const EXCLUDED_INGREDIENTS_ID = "excludedIngredients";
 const BACKUP_FORMAT = "lowfo-encrypted-backup";
 const BACKUP_VERSION = 1;
 const BACKUP_ITERATIONS = 310000;
@@ -17,16 +19,19 @@ const symptomLabels = {
   constipation: "Constipation",
   nausea: "Nausées",
   urgency: "Urgence intestinale",
+  reflux: "Reflux gastrique",
+  fatigue: "Fatigue",
   other: "Autre ressenti"
 };
 
-const views = ["home", "recipes", "menu", "shopping", "entry", "journal", "digestive", "phases", "backup"];
+const views = ["home", "recipes", "ingredients", "menu", "shopping", "entry", "journal", "digestive", "phases", "backup"];
 let database;
 let recipeLibrary = [];
 let foodCatalog = null;
 let nutritionProfile = null;
 let catalogIndexes = null;
 let currentMenu = null;
+let excludedIngredientKeys = new Set();
 let activeFilter = "all";
 let noticeTimer;
 let journalEntriesById = new Map();
@@ -58,6 +63,9 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains(PROFILE_STORE)) {
         db.createObjectStore(PROFILE_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(PREFERENCE_STORE)) {
+        db.createObjectStore(PREFERENCE_STORE, { keyPath: "id" });
       }
     };
     request.onsuccess = () => {
@@ -131,6 +139,25 @@ function deleteNutritionProfile() {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error || new Error("Impossible d’effacer le profil nutritionnel."));
     transaction.onabort = () => reject(transaction.error || new Error("La suppression du profil a été interrompue."));
+  });
+}
+
+function getExcludedIngredientKeys() {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(PREFERENCE_STORE, "readonly").objectStore(PREFERENCE_STORE).get(EXCLUDED_INGREDIENTS_ID);
+    request.onsuccess = () => resolve(Array.isArray(request.result?.ingredientKeys) ? request.result.ingredientKeys : []);
+    request.onerror = () => reject(request.error || new Error("Impossible de lire les ingrédients exclus."));
+  });
+}
+
+function saveExcludedIngredientKeys(ingredientKeys) {
+  const validKeys = [...new Set(ingredientKeys)].filter(key => catalogIndexes?.ingredients.has(key));
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(PREFERENCE_STORE, "readwrite");
+    transaction.objectStore(PREFERENCE_STORE).put({ id: EXCLUDED_INGREDIENTS_ID, ingredientKeys: validKeys, updatedAt: new Date().toISOString() });
+    transaction.oncomplete = () => resolve(validKeys);
+    transaction.onerror = () => reject(transaction.error || new Error("Impossible d’enregistrer les ingrédients exclus."));
+    transaction.onabort = () => reject(transaction.error || new Error("L’enregistrement des préférences a été interrompu."));
   });
 }
 
@@ -420,6 +447,18 @@ function getCatalogIngredient(ingredient) {
   return catalogIndexes.ingredients.get(ingredient.ingredient_key);
 }
 
+function getRecipeExcludedIngredientKeys(recipe) {
+  return recipe.ingredients.map(ingredient => ingredient.ingredient_key).filter(key => excludedIngredientKeys.has(key));
+}
+
+function isRecipeAllowedByPreferences(recipe) {
+  return getRecipeExcludedIngredientKeys(recipe).length === 0;
+}
+
+function getAvailableRecipes(mealType) {
+  return recipeLibrary.filter(recipe => (!mealType || recipe.meal_type === mealType) && isRecipeAllowedByPreferences(recipe));
+}
+
 function calculateRecipeNutrition(recipe) {
   const totals = { energy_kcal: 0, protein_g: 0, carbohydrate_g: 0, fat_g: 0 };
   const upperBounds = { energy_kcal: false, protein_g: false, carbohydrate_g: false, fat_g: false };
@@ -624,14 +663,131 @@ function createRecipeCard(recipe) {
 function renderRecipeLibrary() {
   const emptyState = $("#recipeEmptyState");
   const list = $("#recipeList");
-  $("#recipeCount").textContent = recipeLibrary.length
-    ? `${recipeLibrary.length} recette${recipeLibrary.length > 1 ? "s" : ""} disponible${recipeLibrary.length > 1 ? "s" : ""}.`
+  const filteredNotice = $("#recipeFilteredNotice");
+  const availableRecipes = recipeLibrary.filter(isRecipeAllowedByPreferences);
+  $("#recipeCount").textContent = excludedIngredientKeys.size
+    ? `${availableRecipes.length} recette${availableRecipes.length > 1 ? "s" : ""} affichée${availableRecipes.length > 1 ? "s" : ""} sur ${recipeLibrary.length} après exclusions.`
+    : recipeLibrary.length
+      ? `${recipeLibrary.length} recette${recipeLibrary.length > 1 ? "s" : ""} disponible${recipeLibrary.length > 1 ? "s" : ""}.`
     : "Aucune recette publiée pour le moment.";
   emptyState.hidden = recipeLibrary.length > 0;
-  list.hidden = recipeLibrary.length === 0;
+  list.hidden = availableRecipes.length === 0;
   list.replaceChildren();
-  const sortedRecipes = [...recipeLibrary].sort((a, b) => a.name_fr.localeCompare(b.name_fr, "fr", { sensitivity: "base", numeric: true }));
+  filteredNotice.hidden = excludedIngredientKeys.size === 0;
+  filteredNotice.textContent = availableRecipes.length
+    ? "Les recettes contenant un ingrédient exclu sont masquées. Vous pouvez les retrouver en réincluant cet ingrédient dans l’onglet Ingrédients."
+    : "Toutes les recettes contiennent au moins un ingrédient exclu. Réincluez un ou plusieurs ingrédients pour afficher des recettes.";
+  const sortedRecipes = [...availableRecipes].sort((a, b) => a.name_fr.localeCompare(b.name_fr, "fr", { sensitivity: "base", numeric: true }));
   for (const recipe of sortedRecipes) list.append(createRecipeCard(recipe));
+}
+
+function updateIngredientPreferenceSummary() {
+  const summary = $("#ingredientPreferenceSummary");
+  const clearButton = $("#clearIngredientExclusions");
+  if (!summary || !clearButton) return;
+  const affectedRecipes = recipeLibrary.filter(recipe => !isRecipeAllowedByPreferences(recipe)).length;
+  const count = excludedIngredientKeys.size;
+  summary.textContent = count
+    ? `${count} ingrédient${count > 1 ? "s" : ""} exclu${count > 1 ? "s" : ""} · ${affectedRecipes} recette${affectedRecipes > 1 ? "s" : ""} masquée${affectedRecipes > 1 ? "s" : ""}.`
+    : `Aucun ingrédient exclu · ${recipeLibrary.length} recette${recipeLibrary.length > 1 ? "s" : ""} disponible${recipeLibrary.length > 1 ? "s" : ""}.`;
+  clearButton.disabled = count === 0;
+}
+
+function renderIngredientPreferences() {
+  const container = $("#ingredientPreferenceList");
+  if (!container || !catalogIndexes) return;
+  const ingredients = [...catalogIndexes.ingredients.values()].sort((a, b) => a.name_fr.localeCompare(b.name_fr, "fr", { sensitivity: "base" }));
+  container.replaceChildren();
+  for (const food of ingredients) {
+    const label = document.createElement("label");
+    label.className = "ingredient-preference-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "excludedIngredientKeys";
+    checkbox.value = food.ingredient_key;
+    checkbox.checked = excludedIngredientKeys.has(food.ingredient_key);
+    const name = textElement("span", "", food.name_fr);
+    label.append(checkbox, name);
+    container.append(label);
+  }
+  updateIngredientPreferenceSummary();
+}
+
+async function persistIngredientExclusions(nextKeys) {
+  const previous = new Set(excludedIngredientKeys);
+  excludedIngredientKeys = new Set(nextKeys.filter(key => catalogIndexes?.ingredients.has(key)));
+  try {
+    const savedKeys = await saveExcludedIngredientKeys([...excludedIngredientKeys]);
+    excludedIngredientKeys = new Set(savedKeys);
+  } catch (error) {
+    excludedIngredientKeys = previous;
+    renderIngredientPreferences();
+    throw error;
+  }
+  updateIngredientPreferenceSummary();
+  renderRecipeLibrary();
+  await renderMenuWeek();
+
+  try {
+    if (currentMenu?.slots?.length) {
+      const menuHasUnavailableRecipe = currentMenu.slots.some(slot => {
+        const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
+        return !recipe || !isRecipeAllowedByPreferences(recipe);
+      });
+      if (menuHasUnavailableRecipe) await replaceMenuShoppingItems(currentMenu, []);
+      else await syncMenuShoppingList(currentMenu);
+      await refreshViews();
+    }
+    showNotice(excludedIngredientKeys.size
+      ? currentMenu?.slots?.some(slot => {
+          const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
+          return !recipe || !isRecipeAllowedByPreferences(recipe);
+        })
+        ? "Exclusions enregistrées. Les repas concernés sont signalés et les anciennes courses du menu ont été retirées ; proposez une recette de remplacement pour les recréer."
+        : "Exclusions enregistrées. La bibliothèque, le menu compatible et sa liste de courses sont actualisés."
+      : "Tous les ingrédients sont réintégrés dans la bibliothèque, le générateur et les courses.");
+  } catch (error) {
+    showNotice(`Les exclusions sont enregistrées, mais les courses du menu n’ont pas pu être actualisées : ${error.message}`, true);
+  }
+}
+
+async function loadIngredientPreferences() {
+  const storedKeys = await getExcludedIngredientKeys();
+  excludedIngredientKeys = new Set(storedKeys.filter(key => catalogIndexes?.ingredients.has(key)));
+  renderIngredientPreferences();
+  renderRecipeLibrary();
+}
+
+function wireIngredientPreferences() {
+  const list = $("#ingredientPreferenceList");
+  list.addEventListener("change", async event => {
+    const checkbox = event.target;
+    if (!(checkbox instanceof HTMLInputElement) || checkbox.name !== "excludedIngredientKeys") return;
+    const nextKeys = new Set(excludedIngredientKeys);
+    if (checkbox.checked) nextKeys.add(checkbox.value);
+    else nextKeys.delete(checkbox.value);
+    checkbox.disabled = true;
+    try {
+      await persistIngredientExclusions([...nextKeys]);
+    } catch (error) {
+      checkbox.checked = !checkbox.checked;
+      showNotice(error.message || "Impossible d’enregistrer cette exclusion.", true);
+    } finally {
+      if (checkbox.isConnected) checkbox.disabled = false;
+    }
+  });
+  $("#clearIngredientExclusions").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    setBusy(button, true);
+    try {
+      await persistIngredientExclusions([]);
+      renderIngredientPreferences();
+    } catch (error) {
+      showNotice(error.message || "Impossible de réinclure les ingrédients.", true);
+    } finally {
+      setBusy(button, false);
+    }
+  });
 }
 
 function createEntryCard(entry, allowDelete = true) {
@@ -642,7 +798,8 @@ function createEntryCard(entry, allowDelete = true) {
   const symbol = textElement("span", "entry-symbol", entry.kind === "meal" ? "🍽" : "◌");
   symbol.setAttribute("aria-hidden", "true");
   const content = document.createElement("div");
-  const title = entry.kind === "meal" ? "Repas" : (symptomLabels[entry.symptomCode] || "Ressenti");
+  const symptomCodes = entry.kind === "symptom" ? getEntrySymptomCodes(entry).filter(code => symptomLabels[code]) : [];
+  const title = entry.kind === "meal" ? "Repas" : (symptomCodes.map(code => symptomLabels[code]).join(" · ") || "Ressenti");
   content.append(textElement("p", "entry-title", title));
   if (entry.kind === "meal") {
     content.append(textElement("p", "entry-detail", entry.description));
@@ -789,9 +946,16 @@ function makeEmptyMenuSlots(start, count) {
 
 function updateMenuControls() {
   const requiredTypes = getMenuSlotTypes().map(slot => slot.key);
-  const missingTypes = [...new Set(requiredTypes)].filter(type => !recipeLibrary.some(recipe => recipe.meal_type === type));
+  const missingTypes = [...new Set(requiredTypes)].filter(type => getAvailableRecipes(type).length === 0);
+  const excludedSlots = currentMenu?.slots?.filter(slot => {
+    const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
+    return recipe && !isRecipeAllowedByPreferences(recipe);
+  }) || [];
   const canGenerate = missingTypes.length === 0;
-  const menuReady = Boolean(currentMenu?.slots?.length && currentMenu.slots.every(slot => recipeLibrary.some(recipe => recipe.recipe_key === slot.recipeKey && recipe.meal_type === slot.mealType)));
+  const menuReady = Boolean(currentMenu?.slots?.length && currentMenu.slots.every(slot => {
+    const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey && candidate.meal_type === slot.mealType);
+    return recipe && isRecipeAllowedByPreferences(recipe);
+  }));
   $("#generateMenu").disabled = !canGenerate;
   $("#generateMenu").textContent = currentMenu ? "Regénérer ma semaine" : "Générer ma semaine";
   $("#syncMenuShopping").disabled = !menuReady;
@@ -801,15 +965,19 @@ function updateMenuControls() {
       ? `Il manque des recettes publiées et vérifiées pour : ${missingTypes.map(type => labels[type]).join(", ")}.`
       : "Aucune recette publiée et vérifiée n’est disponible. Le générateur attend des fiches documentées pour chaque type de repas choisi.";
   } else if (menuReady) {
-    $("#menuAvailability").textContent = `${recipeLibrary.length} recette${recipeLibrary.length > 1 ? "s" : ""} documentée${recipeLibrary.length > 1 ? "s" : ""}. La sélection respecte le type de chaque repas et parcourt les recettes avant répétition.`;
+    const availableCount = getAvailableRecipes().length;
+    $("#menuAvailability").textContent = `${availableCount} recette${availableCount > 1 ? "s" : ""} disponible${availableCount > 1 ? "s" : ""} après exclusions. La sélection respecte le type de chaque repas et parcourt les recettes avant répétition.`;
     if (nutritionProfile && requiredTypes.length === 3) {
       const profileMatchesMenu = currentMenu?.nutritionBalanced && currentMenu.nutritionProfileUpdatedAt === nutritionProfile.updatedAt;
       $("#menuAvailability").textContent += profileMatchesMenu
         ? " Les combinaisons quotidiennes approchent les repères estimés du profil."
         : " Régénère ce menu pour appliquer les repères estimés du profil.";
     }
+  } else if (excludedSlots.length) {
+    $("#menuAvailability").textContent = `${excludedSlots.length} repas du menu contiennent un ingrédient exclu. Remplacez-les par une alternative ou régénérez la semaine avant de synchroniser les courses.`;
   } else {
-    $("#menuAvailability").textContent = `${recipeLibrary.length} recette${recipeLibrary.length > 1 ? "s" : ""} vérifiée${recipeLibrary.length > 1 ? "s" : ""}. Génère une semaine pour préparer son ajout aux courses.`;
+    const availableCount = getAvailableRecipes().length;
+    $("#menuAvailability").textContent = `${availableCount} recette${availableCount > 1 ? "s" : ""} vérifiée${availableCount > 1 ? "s" : ""} après exclusions. Génère une semaine pour préparer son ajout aux courses.`;
   }
   if (nutritionProfile && requiredTypes.length < 3) {
     $("#menuAvailability").textContent += " Avec moins de trois repas planifiés, les totaux ne représentent qu’une partie de la journée et ne sont pas optimisés sur la cible quotidienne.";
@@ -839,13 +1007,26 @@ async function renderMenuWeek() {
       item.className = "menu-slot";
       const slotType = getMenuSlotTypes("3").find(type => type.key === slot.mealType);
       item.append(textElement("span", "menu-slot-label", slotType?.label || "Repas"));
-      const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
+      const storedRecipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
+      const recipe = storedRecipe && isRecipeAllowedByPreferences(storedRecipe) ? storedRecipe : null;
+      const recipeIsExcluded = Boolean(storedRecipe && !recipe);
       const emptyLabel = currentMenu
-        ? "Recette indisponible — vérifiez la bibliothèque"
-        : recipeLibrary.some(candidate => candidate.meal_type === slot.mealType)
+        ? recipeIsExcluded ? "Recette masquée : un ingrédient est exclu" : "Recette indisponible — vérifiez la bibliothèque"
+        : getAvailableRecipes(slot.mealType).length
           ? "Aucun menu généré pour cette semaine"
           : "En attente d’une recette vérifiée pour ce repas";
       item.append(textElement("span", recipe ? "menu-slot-recipe" : "menu-slot-empty", recipe?.name_fr || emptyLabel));
+      if (recipeIsExcluded) {
+        item.append(textElement("p", "menu-slot-excluded-note", "Choisissez une autre recette du même type pour respecter vos exclusions."));
+        const alternativesAvailable = getAvailableRecipes(slot.mealType).length > 0;
+        const alternativeButton = textElement("button", "button button-secondary menu-alternative-button", alternativesAvailable ? "Proposer une autre recette" : "Aucune alternative disponible");
+        alternativeButton.type = "button";
+        alternativeButton.disabled = !alternativesAvailable;
+        if (alternativesAvailable) {
+          alternativeButton.addEventListener("click", event => runMenuAction(event.currentTarget, () => replaceMenuSlotWithAlternative(slot.date, slot.mealType, storedRecipe.recipe_key)));
+        }
+        item.append(alternativeButton);
+      }
       if (recipe) {
         const recipeDetails = document.createElement("details");
         recipeDetails.className = "menu-slot-recipe-details";
@@ -855,7 +1036,7 @@ async function renderMenuWeek() {
       }
       card.append(item);
     });
-    const dayRecipes = daySlots.map(slot => recipeLibrary.find(recipe => recipe.recipe_key === slot.recipeKey));
+    const dayRecipes = daySlots.map(slot => recipeLibrary.find(recipe => recipe.recipe_key === slot.recipeKey)).map(recipe => recipe && isRecipeAllowedByPreferences(recipe) ? recipe : null);
     if (currentMenu && dayRecipes.length && dayRecipes.every(Boolean)) {
       const total = dayRecipes.reduce((sum, recipe) => {
         const values = calculateRecipeNutrition(recipe);
@@ -910,7 +1091,7 @@ function scoreDailyRecipeCombination(recipes, targets) {
 function chooseNutritionAlignedDay(mealTypes, usedRecipeKeys) {
   const targets = calculateNutritionTargets(nutritionProfile);
   const pools = mealTypes.map(type => {
-    const pool = recipeLibrary.filter(recipe => recipe.meal_type === type);
+    const pool = getAvailableRecipes(type);
     const unused = pool.filter(recipe => !usedRecipeKeys.has(recipe.recipe_key));
     return shuffleRecipes(unused.length ? unused : pool);
   });
@@ -957,7 +1138,7 @@ function createWeeklyMenu(start, mealsPerDay) {
       continue;
     }
     for (const slot of daySlots) {
-      const pool = recipeLibrary.filter(recipe => recipe.meal_type === slot.mealType);
+      const pool = getAvailableRecipes(slot.mealType);
       if (!pool.length) throw new Error(`Aucune recette vérifiée ne correspond au type de repas « ${slot.mealType} ».`);
       const unused = pool.filter(recipe => !usedRecipeKeys.has(recipe.recipe_key));
       const choices = unused.length ? unused : pool;
@@ -974,6 +1155,40 @@ function createWeeklyMenu(start, mealsPerDay) {
     nutritionProfileUpdatedAt: nutritionProfile && Number(mealsPerDay) === 3 ? nutritionProfile.updatedAt : null,
     slots
   };
+}
+
+async function replaceMenuSlotWithAlternative(date, mealType, excludedRecipeKey) {
+  if (!currentMenu) throw new Error("Générez d’abord un menu pour cette semaine.");
+  const slot = currentMenu.slots.find(candidate => candidate.date === date && candidate.mealType === mealType && candidate.recipeKey === excludedRecipeKey);
+  if (!slot) throw new Error("Ce repas a déjà été modifié. Actualisez le menu avant de choisir une alternative.");
+  const alternatives = getAvailableRecipes(mealType).filter(recipe => recipe.recipe_key !== excludedRecipeKey);
+  if (!alternatives.length) throw new Error("Aucune autre recette de ce type ne correspond à vos exclusions.");
+  const usedKeys = new Set(currentMenu.slots.filter(candidate => candidate !== slot).map(candidate => candidate.recipeKey));
+  const unusedAlternatives = alternatives.filter(recipe => !usedKeys.has(recipe.recipe_key));
+  const choices = unusedAlternatives.length ? unusedAlternatives : alternatives;
+  const alternative = shuffleRecipes(choices)[0];
+  slot.recipeKey = alternative.recipe_key;
+  currentMenu.nutritionBalanced = false;
+  currentMenu.nutritionProfileUpdatedAt = null;
+  currentMenu.createdAt = new Date().toISOString();
+  await saveWeeklyMenu(currentMenu);
+  const menuStillHasExcludedRecipes = currentMenu.slots.some(candidate => {
+    const recipe = recipeLibrary.find(item => item.recipe_key === candidate.recipeKey);
+    return !recipe || !isRecipeAllowedByPreferences(recipe);
+  });
+  if (!menuStillHasExcludedRecipes) {
+    try {
+      await syncMenuShoppingList(currentMenu);
+    } catch (error) {
+      await renderMenuWeek();
+      throw new Error(`L’alternative est enregistrée, mais la liste de courses n’a pas pu être actualisée : ${error.message}`);
+    }
+  }
+  await renderMenuWeek();
+  await refreshViews();
+  showNotice(menuStillHasExcludedRecipes
+    ? "Une autre recette du même type a été proposée. Remplacez aussi les autres repas signalés pour actualiser les courses."
+    : "Une autre recette du même type a été proposée et la liste de courses a été actualisée. Les repères nutritionnels doivent être recalculés en régénérant la semaine.");
 }
 
 function replaceMenuShoppingItems(menu, newMenuItems) {
@@ -1006,6 +1221,7 @@ async function syncMenuShoppingList(menu = currentMenu) {
   for (const slot of menu.slots) {
     const recipe = recipeLibrary.find(candidate => candidate.recipe_key === slot.recipeKey);
     if (!recipe) throw new Error("Une recette de ce menu n’est plus disponible dans la bibliothèque.");
+    if (!isRecipeAllowedByPreferences(recipe)) throw new Error("Remplacez les repas contenant un ingrédient exclu avant de synchroniser les courses.");
     for (const ingredient of recipe.ingredients) {
       const key = ingredient.ingredient_key;
       if (!ingredientsByKey.has(key)) ingredientsByKey.set(key, { name: getCatalogIngredient(ingredient).name_fr, uses: [] });
@@ -1027,8 +1243,8 @@ async function syncMenuShoppingList(menu = currentMenu) {
 }
 
 async function generateMenuForSelectedWeek() {
-  const missingTypes = [...new Set(getMenuSlotTypes().map(slot => slot.key))].filter(type => !recipeLibrary.some(recipe => recipe.meal_type === type));
-  if (missingTypes.length) throw new Error("La bibliothèque ne contient pas encore de recette publiée et vérifiée pour chaque repas sélectionné.");
+  const missingTypes = [...new Set(getMenuSlotTypes().map(slot => slot.key))].filter(type => getAvailableRecipes(type).length === 0);
+  if (missingTypes.length) throw new Error("Aucune recette compatible avec vos exclusions n’est disponible pour chaque type de repas sélectionné. Réincluez un ingrédient dans l’onglet Ingrédients.");
   if (currentMenu && !window.confirm("Regénérer cette semaine remplacera le menu actuel et actualisera ses articles de courses. Les articles saisis manuellement seront conservés.")) return;
   const start = menuWeekStart();
   const menu = createWeeklyMenu(start, $("#mealsPerDay").value);
@@ -1082,7 +1298,7 @@ function setEntryKind(kind) {
   $("#mealDescription").disabled = isSymptom;
   $("#mealAmount").disabled = isSymptom;
   $("#mealDescription").required = !isSymptom;
-  $("#symptomCode").disabled = !isSymptom;
+  $$('input[name="symptomCodes"]', $("#symptomChoices")).forEach(input => { input.disabled = !isSymptom; });
   $("#intensity").disabled = !isSymptom;
   if (isSymptom) void renderMealAssociations();
 }
@@ -1139,12 +1355,23 @@ function validateNutritionProfile(profile) {
   return Boolean(profile && typeof profile === "object" && profile.id === "current" && Number.isInteger(profile.ageYears) && profile.ageYears >= 19 && profile.ageYears <= 78 && Number.isFinite(profile.heightCm) && profile.heightCm >= 120 && profile.heightCm <= 230 && Number.isFinite(profile.weightKg) && profile.weightKg >= 30 && profile.weightKg <= 300 && ["female", "male"].includes(profile.sexCoefficient) && [1.4, 1.6, 1.8].includes(profile.activityPal) && typeof profile.updatedAt === "string" && !Number.isNaN(new Date(profile.updatedAt).getTime()));
 }
 
+function getEntrySymptomCodes(entry) {
+  if (Array.isArray(entry?.symptomCodes)) return entry.symptomCodes;
+  return typeof entry?.symptomCode === "string" ? [entry.symptomCode] : [];
+}
+
+function validateExcludedIngredientKeys(keys) {
+  return Array.isArray(keys) && keys.length <= 500 && new Set(keys).size === keys.length && keys.every(key => typeof key === "string" && key.length > 0 && key.length <= 120);
+}
+
 function validateEntry(entry) {
   if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !entry.id || typeof entry.occurredAt !== "string" || Number.isNaN(new Date(entry.occurredAt).getTime())) return false;
   if (entry.kind === "meal") return typeof entry.description === "string" && entry.description.length > 0 && entry.description.length <= 500 && (entry.amount === null || typeof entry.amount === "string");
   if (entry.kind === "symptom") {
+    const symptomCodes = getEntrySymptomCodes(entry);
     const relatedMealsValid = entry.relatedMeals === undefined || (Array.isArray(entry.relatedMeals) && entry.relatedMeals.length <= 100 && entry.relatedMeals.every(meal => meal && typeof meal.id === "string" && meal.id.length > 0 && typeof meal.description === "string" && meal.description.length > 0 && meal.description.length <= 500 && (meal.amount === null || typeof meal.amount === "string") && typeof meal.occurredAt === "string" && !Number.isNaN(new Date(meal.occurredAt).getTime()) && new Date(meal.occurredAt).getTime() <= new Date(entry.occurredAt).getTime()));
-    return Object.hasOwn(symptomLabels, entry.symptomCode) && (entry.intensity === null || (Number.isInteger(entry.intensity) && entry.intensity >= 0 && entry.intensity <= 10)) && relatedMealsValid;
+    const symptomCodesValid = symptomCodes.length > 0 && symptomCodes.length <= Object.keys(symptomLabels).length && new Set(symptomCodes).size === symptomCodes.length && symptomCodes.every(code => Object.hasOwn(symptomLabels, code));
+    return symptomCodesValid && (entry.intensity === null || (Number.isInteger(entry.intensity) && entry.intensity >= 0 && entry.intensity <= 10)) && relatedMealsValid;
   }
   return false;
 }
@@ -1195,12 +1422,12 @@ async function exportBackup() {
   if (passphrase.length > 256) throw new Error("La phrase secrète ne peut pas dépasser 256 caractères.");
   if (passphrase !== confirmation) throw new Error("Les deux phrases secrètes ne sont pas identiques.");
   if (!crypto.subtle) throw new Error("Le chiffrement nécessite un navigateur récent en contexte sécurisé (HTTPS ou localhost).");
-  const [storedEntries, shoppingItems, weeklyMenus, profile] = await Promise.all([getEntries(), getShoppingItems(), getWeeklyMenus(), getNutritionProfile()]);
+  const [storedEntries, shoppingItems, weeklyMenus, profile, ingredientExclusions] = await Promise.all([getEntries(), getShoppingItems(), getWeeklyMenus(), getNutritionProfile(), getExcludedIngredientKeys()]);
   const entries = sortEntries(storedEntries);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt, BACKUP_ITERATIONS);
-  const payload = { format: "lowfo-journal-data", schemaVersion: 4, entries, shoppingItems, weeklyMenus, nutritionProfile: profile };
+  const payload = { format: "lowfo-journal-data", schemaVersion: 5, entries, shoppingItems, weeklyMenus, nutritionProfile: profile, excludedIngredientKeys: ingredientExclusions };
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
   const file = {
     format: BACKUP_FORMAT,
@@ -1260,23 +1487,30 @@ async function restoreBackup() {
   const schemaVersion = payload?.schemaVersion;
   const shoppingItems = payload?.shoppingItems ?? [];
   const weeklyMenus = payload?.weeklyMenus ?? [];
-  if (payload?.format !== "lowfo-journal-data" || ![1, 2, 3, 4].includes(schemaVersion) || !Array.isArray(payload.entries) || payload.entries.length > 100_000 || !payload.entries.every(validateEntry) || (schemaVersion >= 2 && !Array.isArray(payload.shoppingItems)) || !Array.isArray(shoppingItems) || shoppingItems.length > 100_000 || !shoppingItems.every(validateShoppingItem) || (schemaVersion >= 3 && !Array.isArray(payload.weeklyMenus)) || !Array.isArray(weeklyMenus) || weeklyMenus.length > 1000 || !weeklyMenus.every(validateWeeklyMenu) || (schemaVersion === 4 && !(payload.nutritionProfile === null || validateNutritionProfile(payload.nutritionProfile)))) {
+  if (payload?.format !== "lowfo-journal-data" || ![1, 2, 3, 4, 5].includes(schemaVersion) || !Array.isArray(payload.entries) || payload.entries.length > 100_000 || !payload.entries.every(validateEntry) || (schemaVersion >= 2 && !Array.isArray(payload.shoppingItems)) || !Array.isArray(shoppingItems) || shoppingItems.length > 100_000 || !shoppingItems.every(validateShoppingItem) || (schemaVersion >= 3 && !Array.isArray(payload.weeklyMenus)) || !Array.isArray(weeklyMenus) || weeklyMenus.length > 1000 || !weeklyMenus.every(validateWeeklyMenu) || (schemaVersion >= 4 && !(payload.nutritionProfile === null || validateNutritionProfile(payload.nutritionProfile))) || (schemaVersion >= 5 && !validateExcludedIngredientKeys(payload.excludedIngredientKeys))) {
     throw new Error("Le contenu déchiffré ne correspond pas au format de journal LOWFO attendu.");
   }
   await mergeEntries(payload.entries);
   await mergeShoppingItems(shoppingItems);
   await mergeWeeklyMenus(weeklyMenus);
-  if (schemaVersion === 4) {
+  if (schemaVersion >= 4) {
     if (payload.nutritionProfile) await saveNutritionProfile(payload.nutritionProfile);
     else await deleteNutritionProfile();
     nutritionProfile = payload.nutritionProfile;
     renderNutritionProfile();
   }
+  if (schemaVersion >= 5) {
+    const restoredKeys = payload.excludedIngredientKeys.filter(key => catalogIndexes?.ingredients.has(key));
+    const savedKeys = await saveExcludedIngredientKeys(restoredKeys);
+    excludedIngredientKeys = new Set(savedKeys);
+    renderIngredientPreferences();
+    renderRecipeLibrary();
+  }
   $("#restorePassphrase").value = "";
   fileInput.value = "";
   await refreshViews();
   await renderMenuWeek();
-  showNotice(`${payload.entries.length} entrée(s) de journal, ${shoppingItems.length} article(s) de course, ${weeklyMenus.length} menu(s)${schemaVersion === 4 ? " et le profil nutritionnel" : ""} restauré(s) ou déjà présent(s).`);
+  showNotice(`${payload.entries.length} entrée(s) de journal, ${shoppingItems.length} article(s) de course, ${weeklyMenus.length} menu(s)${schemaVersion >= 4 ? " et le profil nutritionnel" : ""}${schemaVersion >= 5 ? " et les exclusions d’ingrédients" : ""} restauré(s) ou déjà présent(s).`);
 }
 
 function updateBackupDate() {
@@ -1359,6 +1593,12 @@ function wireForm() {
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const kind = new FormData(form).get("entryKind");
+    const symptomCodes = $$('input[name="symptomCodes"]:checked', $("#symptomChoices")).map(input => input.value);
+    if (kind === "symptom" && symptomCodes.length === 0) {
+      showNotice("Sélectionnez au moins un ressenti observé.", true);
+      $("#symptomChoices input").focus();
+      return;
+    }
     const occurredAt = new Date($("#occurredAt").value).toISOString();
     const entry = kind === "meal"
       ? { id: makeId(), kind, occurredAt, description: $("#mealDescription").value.trim(), amount: $("#mealAmount").value.trim() || null }
@@ -1366,7 +1606,7 @@ function wireForm() {
           id: makeId(),
           kind,
           occurredAt,
-          symptomCode: $("#symptomCode").value,
+          symptomCodes,
           intensity: $("#intensity").value === "0" ? null : Number($("#intensity").value),
           relatedMeals: $$('input[name="relatedMealIds"]:checked', $("#relatedMealChoices"))
             .map(input => journalEntriesById.get(input.value))
@@ -1470,6 +1710,7 @@ function updateOfflineStatus() {
 async function initialize() {
   wireNavigation();
   wireForm();
+  wireIngredientPreferences();
   wireShoppingForm();
   wireNutritionProfile();
   wireMenuPlanner();
@@ -1485,6 +1726,7 @@ async function initialize() {
     await loadNutritionProfile();
     try {
       await loadRecipeLibrary();
+      await loadIngredientPreferences();
     } catch (error) {
       recipeLibrary = [];
       foodCatalog = null;
