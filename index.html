@@ -7,7 +7,9 @@
     <meta name="description" content="Un carnet alimentaire Low FODMAP privé, enregistré sur cet appareil.">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="LOWFO">
     <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css">
     <title>LOWFO — Mon carnet</title>
@@ -65,6 +67,35 @@
           <button type="button" class="button button-secondary" data-view-link="entry" data-entry-kind="symptom">Noter un ressenti</button>
           <button type="button" class="button button-secondary" data-view-link="journal">Consulter le journal</button>
         </div>
+
+        <aside class="install-guide" aria-labelledby="install-guide-heading">
+          <div>
+            <strong id="install-guide-heading">Installer LOWFO sur le téléphone</strong>
+            <p>Ouvrez le site dans Safari sur iPhone ou Chrome sur Android. LOWFO s’ajoute à l’écran d’accueil depuis le navigateur; il n’est pas à télécharger dans l’App Store ou Google Play.</p>
+            <details>
+              <summary>Afficher les étapes d’installation</summary>
+              <div class="install-guide-steps">
+                <section aria-labelledby="install-iphone-heading">
+                  <h3 id="install-iphone-heading">iPhone ou iPad</h3>
+                  <ol>
+                    <li>Ouvrez <a href="https://kvillaeys-source.github.io/lowfo/">le site LOWFO</a> dans Safari.</li>
+                    <li>Appuyez sur <strong>Partager</strong>, puis <strong>Sur l’écran d’accueil</strong> (faites défiler les actions si besoin).</li>
+                    <li>Activez <strong>Ouvrir comme app web</strong>, puis appuyez sur <strong>Ajouter</strong>.</li>
+                  </ol>
+                </section>
+                <section aria-labelledby="install-android-heading">
+                  <h3 id="install-android-heading">Android</h3>
+                  <ol>
+                    <li>Ouvrez <a href="https://kvillaeys-source.github.io/lowfo/">le site LOWFO</a> dans Chrome.</li>
+                    <li>Appuyez sur le menu <strong>⋮</strong>, puis <strong>Installer l’application</strong> ou <strong>Ajouter à l’écran d’accueil</strong>.</li>
+                    <li>Confirmez l’ajout proposé par le téléphone.</li>
+                  </ol>
+                </section>
+              </div>
+              <p class="field-hint">Si le lien s’est ouvert dans une application de messagerie ou un navigateur intégré, ouvrez-le plutôt dans Safari ou Chrome.</p>
+            </details>
+          </div>
+        </aside>
 
         <section class="home-section" aria-labelledby="recent-heading">
           <div class="section-heading">
