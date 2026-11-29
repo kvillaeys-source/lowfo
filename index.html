@@ -29,6 +29,7 @@
     <nav class="main-nav" aria-label="Navigation principale" role="tablist">
       <button type="button" role="tab" aria-selected="true" aria-controls="view-home" data-view-button="home">Accueil</button>
       <button type="button" role="tab" aria-selected="false" aria-controls="view-recipes" data-view-button="recipes">Recettes</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="view-ingredients" data-view-button="ingredients">Ingrédients</button>
       <button type="button" role="tab" aria-selected="false" aria-controls="view-menu" data-view-button="menu">Menu</button>
       <button type="button" role="tab" aria-selected="false" aria-controls="view-shopping" data-view-button="shopping">Courses</button>
       <button type="button" role="tab" aria-selected="false" aria-controls="view-entry" data-view-button="entry">Ajouter</button>
@@ -100,7 +101,28 @@
           <h2>La bibliothèque ne peut pas être chargée</h2>
           <p>Les recettes ne sont pas disponibles pour le moment. Rechargez la page lorsque les fichiers de la bibliothèque seront accessibles.</p>
         </div>
+        <p id="recipeFilteredNotice" class="field-hint recipe-filtered-notice" hidden></p>
         <div id="recipeList" class="recipe-list" aria-live="polite" hidden></div>
+      </section>
+
+      <section id="view-ingredients" class="view" role="tabpanel" aria-labelledby="tab-ingredients" tabindex="-1" hidden>
+        <div class="page-heading">
+          <p class="eyebrow">Personnaliser vos repas</p>
+          <h1>Ingrédients à éviter</h1>
+          <p class="intro-copy">Certains aliments peuvent être faibles en FODMAP à la portion indiquée et malgré tout ne pas vous convenir. Cochez ceux que vous souhaitez exclure de votre bibliothèque et de vos menus.</p>
+          <p class="disclaimer">Ces choix sont personnels : LOWFO ne conclut pas qu’un aliment est la cause d’un symptôme. La liste reprend les ingrédients utilisés dans les recettes de la bibliothèque.</p>
+        </div>
+        <section class="panel ingredient-preferences" aria-labelledby="ingredient-preferences-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="ingredient-preferences-heading">Mes exclusions</h2>
+              <p id="ingredientPreferenceSummary" class="field-hint" aria-live="polite">Chargement de la liste…</p>
+            </div>
+            <button id="clearIngredientExclusions" type="button" class="button button-secondary" disabled>Tout réinclure</button>
+          </div>
+          <p class="field-hint">Les recettes qui contiennent un ingrédient exclu sont masquées de la bibliothèque et ne sont plus proposées par le menu. Si un menu déjà créé est concerné, ses repas sont signalés et les anciennes courses générées sont retirées. Proposez une autre recette du même type pour recréer la liste de courses quand tous les repas signalés ont été remplacés.</p>
+          <div id="ingredientPreferenceList" class="ingredient-preference-list" aria-label="Ingrédients à exclure"></div>
+        </section>
       </section>
 
       <section id="view-menu" class="view" role="tabpanel" aria-labelledby="tab-menu" tabindex="-1" hidden>
@@ -239,17 +261,22 @@
           </div>
 
           <div id="symptomFields" class="conditional-fields" hidden>
-            <label class="field-label" for="symptomCode">Ressenti observé</label>
-            <select id="symptomCode" name="symptomCode" class="text-input" disabled>
-              <option value="abdominal_pain">Douleur abdominale</option>
-              <option value="bloating">Ballonnements</option>
-              <option value="gas">Gaz</option>
-              <option value="diarrhoea">Diarrhée</option>
-              <option value="constipation">Constipation</option>
-              <option value="nausea">Nausées</option>
-              <option value="urgency">Urgence intestinale</option>
-              <option value="other">Autre ressenti</option>
-            </select>
+            <fieldset id="symptomChoices" class="field-group symptom-choices">
+              <legend>Ressentis observés</legend>
+              <p class="field-hint">Vous pouvez en sélectionner plusieurs pour ce même moment.</p>
+              <div class="symptom-choice-list">
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="abdominal_pain" disabled><span>Douleur abdominale</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="bloating" disabled><span>Ballonnements</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="gas" disabled><span>Gaz</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="diarrhoea" disabled><span>Diarrhée</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="constipation" disabled><span>Constipation</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="nausea" disabled><span>Nausées</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="urgency" disabled><span>Urgence intestinale</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="reflux" disabled><span>Reflux gastrique</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="fatigue" disabled><span>Fatigue</span></label>
+                <label class="symptom-choice"><input type="checkbox" name="symptomCodes" value="other" disabled><span>Autre ressenti</span></label>
+              </div>
+            </fieldset>
             <label class="field-label" for="intensity">Intensité ressentie (facultatif)</label>
             <div class="range-row">
               <input id="intensity" name="intensity" type="range" min="0" max="10" step="1" value="0" disabled aria-describedby="intensityHint">
@@ -257,9 +284,9 @@
             </div>
             <p id="intensityHint" class="field-hint">Échelle personnelle de 0 à 10. Laissez la valeur à 0 pour ne pas indiquer d’intensité.</p>
             <fieldset class="field-group related-meals-group">
-              <legend>Repas précédents à rapprocher (facultatif)</legend>
+              <legend>Repas à rapprocher (facultatif)</legend>
               <div id="relatedMealChoices" class="meal-associations" aria-live="polite"></div>
-              <p class="field-hint">Les repas enregistrés dans les 72 heures précédant cette observation s’affichent ici. Le délai aide à comparer vos notes, sans prouver un lien de cause à effet.</p>
+              <p class="field-hint">Les repas enregistrés dans les 72 heures précédant cette observation s’affichent ici. Vous pouvez en sélectionner plusieurs. Le délai aide à comparer vos notes, sans prouver un lien de cause à effet.</p>
             </fieldset>
           </div>
 
@@ -337,7 +364,7 @@
         <div class="page-heading">
           <p class="eyebrow">Vos données restent avec vous</p>
           <h1>Sauvegarde</h1>
-          <p class="intro-copy">Le journal, la liste de courses et les menus hebdomadaires sont conservés dans le navigateur de cet appareil. Une sauvegarde exportée vous aide à les récupérer si le stockage local est perdu.</p>
+          <p class="intro-copy">Le journal, vos exclusions d’ingrédients, la liste de courses et les menus hebdomadaires sont conservés dans le navigateur de cet appareil. Une sauvegarde exportée vous aide à les récupérer si le stockage local est perdu.</p>
         </div>
         <section class="panel backup-panel" aria-labelledby="backup-export-heading">
           <div class="backup-heading-icon" aria-hidden="true">↗</div>
