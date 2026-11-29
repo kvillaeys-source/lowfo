@@ -171,6 +171,17 @@ textarea.text-input { min-height: 90px; resize: vertical; }
 .meal-association-copy { display: grid; gap: 0.15rem; }
 .meal-association-copy strong { font-size: 0.88rem; }
 .meal-association-copy small { color: var(--muted); font-size: 0.76rem; }
+.symptom-choices { display: grid; gap: 0.5rem; }
+.symptom-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.symptom-choice, .ingredient-preference-option { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 0.65rem; background: var(--surface); cursor: pointer; }
+.symptom-choice input, .ingredient-preference-option input { flex: 0 0 auto; width: 1rem; height: 1rem; margin: 0.12rem 0 0; accent-color: var(--terracotta); }
+.symptom-choice:has(input:checked), .ingredient-preference-option:has(input:checked) { border-color: var(--terracotta); background: #fbf3ef; }
+.ingredient-preferences { display: grid; gap: 0.85rem; }
+.ingredient-preferences .section-heading { margin: 0; }
+.ingredient-preferences .section-heading h2 { margin: 0; font-size: 1.25rem; }
+.ingredient-preference-list { display: grid; max-height: 34rem; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; overflow-y: auto; }
+.ingredient-preference-option { align-items: center; min-height: 46px; }
+.recipe-filtered-notice { margin: 0 0 0.75rem; padding: 0.7rem 0.8rem; border-radius: 0.65rem; background: #edf0e9; }
 .field-hint { margin: 0; color: var(--muted); font-size: 0.8rem; }
 .range-row { display: flex; align-items: center; gap: 0.85rem; }
 .range-row input { width: 100%; accent-color: var(--terracotta); }
@@ -237,6 +248,8 @@ textarea.text-input { min-height: 90px; resize: vertical; }
 .menu-slot-recipe-details > summary { color: var(--terracotta-dark); cursor: pointer; font-size: 0.82rem; font-weight: 700; }
 .menu-slot-recipe-details .recipe-card { margin-top: 0.5rem; }
 .menu-slot-recipe-details .recipe-card h2 { font-size: 1.15rem; }
+.menu-slot-excluded-note { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.82rem; }
+.menu-alternative-button { min-height: 38px; margin-top: 0.45rem; padding: 0.4rem 0.7rem; font-size: 0.8rem; }
 .menu-nutrition-summary { margin-top: 0.55rem; padding: 0.65rem 0.75rem; border-radius: 0.65rem; background: #edf0e9; color: var(--ink); font-size: 0.82rem; }
 .menu-nutrition-summary summary { cursor: pointer; font-weight: 750; }
 .menu-nutrition-summary p { margin: 0.4rem 0 0; }
@@ -295,6 +308,8 @@ textarea.text-input { min-height: 90px; resize: vertical; }
   .backup-panel { grid-template-columns: 1fr; }
   .nutrition-profile-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .menu-option-grid, .menu-week-grid { grid-template-columns: 1fr; }
+  .symptom-choice-list, .ingredient-preference-list { grid-template-columns: 1fr; }
+  .ingredient-preferences .section-heading { align-items: flex-start; flex-direction: column; }
   .site-footer { flex-direction: column; gap: 0.2rem; }
 }
 
