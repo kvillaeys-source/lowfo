@@ -35,9 +35,10 @@ Les macros sont calculées séparément des repères FODMAP à partir des donné
 ## Données et sauvegarde
 
 - Le journal et la liste de courses restent locaux à l’appareil.
-- Le suivi digestif permet d’associer un ressenti aux repas enregistrés dans les 72 heures précédentes et affiche le délai observé. Cette association aide à tenir un journal; elle n’établit pas de causalité.
+- Le suivi digestif accepte plusieurs ressentis pour un même moment, dont le reflux gastrique et la fatigue. Il permet d’associer un ressenti aux repas enregistrés dans les 72 heures précédentes et affiche le délai observé. Cette association aide à tenir un journal; elle n’établit pas de causalité.
+- L’onglet « Ingrédients » permet d’exclure les ingrédients qui ne conviennent pas personnellement. Les recettes concernées sont masquées et le générateur les écarte. Si un menu existant est touché, ses courses générées sont retirées jusqu’au remplacement des repas signalés par des recettes du même type. Les préférences d’exclusion sont incluses dans la sauvegarde chiffrée.
 - Générer ou synchroniser un menu remplace uniquement les articles issus du menu précédent; les articles ajoutés à la main sont conservés.
-- Une sauvegarde chiffrée exportée par l’utilisateur comprend le journal, le profil, les menus et les courses. L’application ne l’envoie pas automatiquement vers le cloud.
+- Une sauvegarde chiffrée exportée par l’utilisateur comprend le journal, le profil, les menus, les courses et les exclusions d’ingrédients. L’application ne l’envoie pas automatiquement vers le cloud.
 - Le profil nutritionnel reste modifiable et effaçable depuis le menu.
 
-Les anciennes fiches de travail sont signalées comme remplacées par `recipes.json`; elles ne sont pas chargées par l’application. La PWA est publiée sur https://kvillaeys-source.github.io/lowfo/.
+Les anciennes fiches de travail sont signalées comme remplacées par `recipes.json`; elles ne sont pas chargées par l’application. Le workflow GitHub Pages a été exécuté avec succès et la PWA est publiée à l’adresse indiquée ci-dessus.
